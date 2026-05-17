@@ -6,16 +6,6 @@ void main() {
   runApp(const ProviderScope(child: MyApp()));
 }
 
-class CounterNotifier extends StateNotifier<int?> {
-  CounterNotifier() : super(null);
-  void increment() {
-    state = state == null ? 1 : (state as int) + 1;
-  }
-}
-
-final counterProvider = StateNotifierProvider<CounterNotifier, int?>(
-  (ref) => CounterNotifier(),
-);
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
@@ -31,25 +21,63 @@ class MyApp extends StatelessWidget {
   }
 }
 
+enum City { stockholm, paris, tokyo }
+
+typedef WeatherEmoji = String;
+final WeatherEmoji unknownWeatherEmoji = "😒";
+
+Future<WeatherEmoji> getWeather(City city) {
+  return Future.delayed(
+    const Duration(seconds: 1),
+    () => {City.stockholm: "🌤️", City.paris: "🌪️", City.tokyo: "🌧️"}[city]!,
+  );
+}
+
+// ui write this and read from this
+final currentCityProvider = StateProvider<City?>((ref) => null);
+
+// ui read this
+final weatherProvider = FutureProvider<WeatherEmoji>((ref) {
+  final currentCity = ref.watch(currentCityProvider);
+  if (currentCity != null) {
+    return getWeather(currentCity);
+  } else {
+    return unknownWeatherEmoji;
+  }
+});
+
 class HomePage extends ConsumerWidget {
-  const HomePage({super.key});  
+  const HomePage({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final currentWeather = ref.watch(weatherProvider);
+
     return Scaffold(
       appBar: AppBar(title: const Text('')),
       body: Column(
         children: [
-          TextButton(
-            onPressed: () {
-              ref.read(counterProvider.notifier).increment();
-            },
-            child: Text("Add"),
+          currentWeather.when(
+            data: (data) => Text(data, style: const TextStyle(fontSize: 40)),
+            error: (_, _) => const Text('Error see'),
+            loading: () => Padding(
+              padding: EdgeInsets.all(8.0),
+              child: CircularProgressIndicator(),
+            ),
           ),
-          Center(
-            child: Consumer(
-              builder: (context, ref, child) {
-                final counter = ref.watch(counterProvider);
-                return Text((counter ?? 0).toString());
+          Expanded(
+            child: ListView.builder(
+              itemCount: City.values.length,
+              itemBuilder: (context, index) {
+                final city = City.values[index];
+                final isSelected = city == ref.watch(currentCityProvider);
+                return ListTile(
+                  title: Text(city.toString()),
+                  trailing: isSelected ? const Icon(Icons.check) : null,
+                  onTap: () {
+                    if (isSelected) return;
+                    ref.read(currentCityProvider.notifier).state = city;
+                  },
+                );
               },
             ),
           ),
