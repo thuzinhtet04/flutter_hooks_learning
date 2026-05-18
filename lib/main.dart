@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -19,9 +21,6 @@ void main() {
   runApp(const ProviderScope(child: MyApp()));
 }
 
-final url =
-    'https://fastly.picsum.photos/id/1062/200/300.jpg?hmac=e6D9R3lyQ0AtilxM2LGviSrodxvroxcpCRm2FdfNwZg';
-
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
@@ -40,20 +39,29 @@ class MyApp extends StatelessWidget {
   }
 }
 
+class CountDown extends ValueNotifier<int> {
+  late StreamSubscription sub;
+  CountDown({required int from}) : super(from) {
+    sub = Stream.periodic(
+      Duration(seconds: 1),
+      (val) => from - val,
+    ).takeWhile((val) => val >= 0).listen((value) => this.value = value);
+  }
+  @override
+  void dispose() {
+    sub.cancel();
+    // TODO: implement dispose
+    super.dispose();
+  }
+}
+
 class HomePage extends HookWidget {
   const HomePage({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final future = useMemoized(() {
-      //get future data and store
-      return NetworkAssetBundle(Uri.parse(url))
-          .load(url)
-          .then((data) => data.buffer.asUint8List())
-          .then((data) => Image.memory(data));
-    });
-
-    final snapShot = useFuture(future); //resolve future that memorized
+    final countDown = useMemoized(() => CountDown(from: 10));
+    final notifier = useListenable(countDown);
 
     return Scaffold(
       appBar: AppBar(
@@ -61,7 +69,7 @@ class HomePage extends HookWidget {
         backgroundColor: Colors.blue,
         centerTitle: true,
       ),
-      body: Column(children: [snapShot.data!].compactMap<Image>().toList()),
+      body: Column(children: [Text(notifier.value.toString())]),
     );
   }
 }
