@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -17,6 +18,22 @@ extension CompactMap<T> on Iterable<T?> {
       >(); //default function and filter not null and make overwrite to trust the result
 }
 
+extension Normalize on num {
+  num normalized(
+    num rangeMin,
+    num rangeMax, [
+    num normalizedRangeMin = 0.0,
+    num normalizedRangeMax = 1.0,
+  ]) {
+    return (normalizedRangeMax - normalizedRangeMin) *
+            ((this - rangeMin) / (rangeMax - rangeMin)) +
+        normalizedRangeMin;
+  }
+}
+
+final url =
+    'https://fastly.picsum.photos/id/237/200/300.jpg?hmac=TmmQSbShHz9CdQm0NkEjx1Dyh_Y984R9LpNrpvH2D_U';
+final imageHeight = 300.0;
 void main() {
   runApp(const ProviderScope(child: MyApp()));
 }
@@ -60,16 +77,59 @@ class HomePage extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    final countDown = useMemoized(() => CountDown(from: 10));
-    final notifier = useListenable(countDown);
+    final opacity = useAnimationController(
+      duration: const Duration(seconds: 1),
+      initialValue: 1.0,
+      upperBound: 1.0,
+      lowerBound: 0.0,
+    );
+    final size = useAnimationController(
+      duration: const Duration(seconds: 1),
+      initialValue: 1.0,
+      upperBound: 1.0,
+      lowerBound: 0.0,
+    );
+    final controller = useScrollController();
+    useEffect(() {
+      controller.addListener(() {
+        print('${controller.offset} - offset');
+        final newOpacity = max(imageHeight - controller.offset, 0.0); //calculate the imageHight is lower than scroll , not lower image is not visible
+        print('$newOpacity - newOppo');
+        final normalized = newOpacity.normalized(0.0, imageHeight).toDouble(); //normalize the current stage with imageHeight, how much percent is hide by scroll
+        opacity.value = normalized; //update for animation
+        size.value = normalized;
+      });
 
+      return null;
+    }, [controller]);
     return Scaffold(
       appBar: AppBar(
         title: const Text('Hello'),
         backgroundColor: Colors.blue,
         centerTitle: true,
       ),
-      body: Column(children: [Text(notifier.value.toString())]),
+      body: Column(
+        children: [
+          SizeTransition( 
+            sizeFactor: size,
+            axis: Axis.vertical,
+            axisAlignment: -1.0,
+            child: FadeTransition(
+              opacity: opacity,
+              child: Image.network(url, height: imageHeight, fit: BoxFit.cover),
+            ),
+          ),
+          Expanded(
+            child: ListView.builder(
+              controller: controller,
+              itemCount: 100,
+              itemBuilder: (context, index) {
+                return ListTile(title: Text('Person - ${index + 1}'));
+              },
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
